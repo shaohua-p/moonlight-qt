@@ -90,6 +90,17 @@ with `set_value` after consuming it. A `list` control edits an array of strings
 (add via text field, remove via the ✕ button) and sends the whole new array in
 `ui_changed`.
 
+### In-stream HUD
+
+Any panel item with `hud = true` contributes a `label: value` line to a compact
+top-left text overlay while streaming (rendered through `Overlay::OverlayPluginHud`
+on the D3D11 overlay path). HUD text is rebuilt from current panel values
+whenever a plugin calls `moonlight.ui.set_value`, so the same declarative panel
+drives both the settings UI and the in-stream HUD. The embedded ModeSeven pixel
+font is ASCII-only: use English text for `hud` items (the built-in
+`shortcut-filter` and `game-cursor-auto` plugins keep their Chinese labels in
+the settings panel and add a separate `hud_summary` item for the HUD).
+
 ## Shortcut rule table
 
 `moonlight.input.set_shortcut_rules` accepts:

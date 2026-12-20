@@ -69,6 +69,14 @@ local function status_text()
     return string.format("黑名单捕获 · %d 条规则%s（系统快捷键默认放行给本地）", #rules, suffix)
 end
 
+-- The in-stream HUD uses the embedded pixel font (ASCII only), so it gets its
+-- own short English summary line while the settings panel keeps Chinese text.
+local function hud_summary_text()
+    local label = (mode == MODE_ALLOWLIST) and "allowlist" or "blocklist"
+    return string.format("Shortcut filter: %s, %d rule(s)%s", label, #rules,
+                         streaming and " [streaming]" or "")
+end
+
 local function save_config()
     moonlight.config.set("mode", mode)
     moonlight.config.set("rules", rules)
@@ -96,6 +104,7 @@ local function publish_state()
     moonlight.ui.set_value(PANEL_ID, "mode", mode)
     moonlight.ui.set_value(PANEL_ID, "rules", rules)
     moonlight.ui.set_value(PANEL_ID, "status", status_text())
+    moonlight.ui.set_value(PANEL_ID, "hud_summary", hud_summary_text())
 end
 
 -- Declarative panel: rendered natively by app/gui/PluginPanel.qml.
@@ -109,6 +118,7 @@ moonlight.ui.panel({
             label = "当前状态",
             value = status_text(),
         },
+        { id = "hud_summary", type = "status", label = "HUD", value = hud_summary_text(), hud = true },
         {
             id = "mode",
             type = "select",

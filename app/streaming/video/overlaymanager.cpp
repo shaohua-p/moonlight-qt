@@ -19,6 +19,11 @@ OverlayManager::OverlayManager() :
     m_Overlays[OverlayType::OverlayStatusUpdate].color = {0xCC, 0x00, 0x00, 0xFF};
     m_Overlays[OverlayType::OverlayStatusUpdate].fontSize = 36;
 
+    // Plugin Host HUD: declarative plugin panel items marked hud=true are
+    // rendered as a compact top-left text overlay while streaming.
+    m_Overlays[OverlayType::OverlayPluginHud].color = {0xE0, 0xF0, 0xFF, 0xFF};
+    m_Overlays[OverlayType::OverlayPluginHud].fontSize = 18;
+
     // While TTF will usually not be initialized here, it is valid for that not to
     // be the case, since Session destruction is deferred and could overlap with
     // the lifetime of a new Session object.
@@ -117,8 +122,20 @@ SDL_Color OverlayManager::getOverlayColor(OverlayType type)
 
 void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)
 {
-    QWriteLocker lock(&m_OverlayRendererLock);
-    m_Renderer = renderer;
+    {
+        QWriteLocker lock(&m_OverlayRendererLock);
+        m_Renderer = renderer;
+    }
+
+    // If an overlay was enabled before the renderer attached (for example the
+    // plugin HUD enabled at stream start), push its current text now.
+    if (renderer != nullptr) {
+        for (int i = 0; i < OverlayMax; i++) {
+            if (m_Overlays[i].enabled) {
+                notifyOverlayUpdated((OverlayType)i);
+            }
+        }
+    }
 }
 
 void OverlayManager::notifyOverlayUpdated(OverlayType type)
@@ -214,5 +231,3 @@ SDL_Surface* OverlayManager::RenderTextOutlinedWrapped(TTF_Font* font, const cha
     SDL_FreeSurface(textSurface);
     return outlineSurface;
 }
-
-

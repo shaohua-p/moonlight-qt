@@ -506,6 +506,21 @@ end)
         host.triggerAction(QStringLiteral("shortcut-filter"), QStringLiteral("reset"));
     }
 
+    void hudTextFromPanelItems()
+    {
+        PluginHost& host = PluginHost::instance();
+        QVERIFY(host.hudText().contains(QStringLiteral("Shortcut filter:")));
+        QVERIFY(!host.hudText().contains(QStringLiteral("[streaming]")));
+
+        host.dispatchEvent(QStringLiteral("session_connecting"),
+                           QJsonObject{{QStringLiteral("host"), QStringLiteral("test-pc")},
+                                       {QStringLiteral("app"), QStringLiteral("Desktop")}});
+        QTRY_VERIFY(host.hudText().contains(QStringLiteral("[streaming]")));
+
+        host.dispatchEvent(QStringLiteral("session_disconnected"), QJsonObject{});
+        QTRY_VERIFY(!host.hudText().contains(QStringLiteral("[streaming]")));
+    }
+
     // Optional live integration test: requires a running MoonlightHostAgent on
     // 127.0.0.1:47600 and MOONLIGHT_TEST_AGENT_TOKEN in the environment.
     void hostBridgeAgainstLocalAgent()

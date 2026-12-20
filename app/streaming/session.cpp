@@ -582,6 +582,13 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
       m_AudioSampleCount(0),
       m_DropAudioEndTime(0)
 {
+    // Render declarative plugin panels' hud=true items as an in-stream text
+    // overlay while this session is alive.
+    connect(&PluginHost::instance(), &PluginHost::hudChanged, this, [this](const QString& text) {
+        const QByteArray utf8 = text.toUtf8();
+        m_OverlayManager.updateOverlayText(Overlay::OverlayPluginHud, utf8.constData());
+        m_OverlayManager.setOverlayState(Overlay::OverlayPluginHud, !text.isEmpty());
+    });
 }
 
 Session::~Session()
@@ -2002,6 +2009,13 @@ void Session::exec()
         payload.insert(QStringLiteral("fps"), m_StreamConfig.fps);
         PluginHost::instance().dispatchEvent(QStringLiteral("session_connected"), payload);
         PluginHost::instance().dispatchEvent(QStringLiteral("app_changed"), payload);
+    }
+
+    if (!PluginHost::instance().hudText().isEmpty()) {
+        const QByteArray hud = PluginHost::instance().hudText().toUtf8();
+        m_OverlayManager.updateOverlayText(Overlay::OverlayPluginHud, hud.constData());
+        m_OverlayManager.setOverlayState(Overlay::OverlayPluginHud, true);
+        qInfo().noquote() << "PluginHost: in-stream HUD enabled (" << hud.size() << " bytes)";
     }
 
     // Start rich presence to indicate we're in game

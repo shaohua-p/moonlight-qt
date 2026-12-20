@@ -44,9 +44,30 @@ local function cursor_status_text()
     return "光标：" .. table.concat(parts, " · ")
 end
 
+-- HUD text uses the embedded ASCII pixel font, so keep it English.
+local function hud_summary_text()
+    if last_state == nil then
+        return connected and "Game cursor: waiting for cursor.state" or "Game cursor: agent offline"
+    end
+    local parts = {
+        "Game cursor:",
+        last_state.visible and "visible" or "hidden",
+    }
+    if last_state.isTransparent then table.insert(parts, "transparent") end
+    if last_state.clipped then table.insert(parts, "clipped") end
+    if (last_state.centerResetRate or 0) > 0 then
+        table.insert(parts, "center=" .. tostring(last_state.centerResetRate) .. "/s")
+    end
+    if last_state.processName and last_state.processName ~= "" then
+        table.insert(parts, last_state.processName)
+    end
+    return table.concat(parts, " ")
+end
+
 local function publish_status()
     moonlight.ui.set_value(PANEL_ID, "status", host_status_text())
     moonlight.ui.set_value(PANEL_ID, "cursor_status", cursor_status_text())
+    moonlight.ui.set_value(PANEL_ID, "hud_summary", hud_summary_text())
     moonlight.ui.set_value(PANEL_ID, "mode_status",
         last_mode ~= "" and ("最近切换：" .. last_mode) or "最近切换：未触发")
     moonlight.ui.set_value(PANEL_ID, "auto_switch", auto_switch)
@@ -103,6 +124,7 @@ moonlight.ui.panel({
     items = {
         { id = "status", type = "status", label = "Host Agent", value = host_status_text() },
         { id = "cursor_status", type = "status", label = "远端光标", value = cursor_status_text() },
+        { id = "hud_summary", type = "status", label = "HUD", value = hud_summary_text(), hud = true },
         { id = "mode_status", type = "status", label = "鼠标模式", value = "最近切换：未触发" },
         { id = "agent_host", type = "text", label = "Host Agent 地址（Tailscale IP / 主机名）", value = host },
         { id = "agent_port", type = "text", label = "端口", value = tostring(port) },

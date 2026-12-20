@@ -42,6 +42,8 @@ public:
     QString pluginDirectory() const { return m_pluginDirectory; }
     bool isShortcutFilterActive() const { return m_shortcutRules.active; }
     const MoonlightShortcut::ShortcutRuleSet& shortcutRules() const { return m_shortcutRules; }
+    // Compact text for the in-stream HUD, built from panel items marked hud=true.
+    QString hudText() const { return m_lastHudText; }
 
     // ---- QML API ---------------------------------------------------------
     Q_INVOKABLE void setPluginEnabled(const QString& id, bool enabled);
@@ -71,6 +73,7 @@ signals:
     void pluginsChanged();
     void shortcutFilterActiveChanged();
     void notification(const QString& pluginId, const QString& level, const QString& text);
+    void hudChanged(const QString& text);
 
 private:
     struct Plugin {
@@ -104,6 +107,7 @@ private:
     void unloadRuntime(Plugin& plugin);
     void faultPlugin(int index, const QString& error);
     void rebuildShortcutTable();
+    void refreshHud();
     void dispatchToPlugin(int index, const QString& event, const QJsonValue& payload);
 
     int findPlugin(const QString& id) const;
@@ -118,4 +122,5 @@ private:
     QString m_configDir;
     bool m_initialized = false;
     std::function<bool(bool)> m_mouseModeCallback;
+    QString m_lastHudText;
 };

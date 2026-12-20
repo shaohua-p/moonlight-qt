@@ -1196,6 +1196,11 @@ bool D3D11VARenderer::createOverlayVertexBuffer(Overlay::OverlayType type, int w
         renderRect.x = 0;
         renderRect.y = m_DisplayHeight - height;
     }
+    else if (type == Overlay::OverlayPluginHud) {
+        // Top left plugin HUD (below debug overlay if both are active)
+        renderRect.x = 0;
+        renderRect.y = m_DisplayHeight - height;
+    }
 
     renderRect.w = width;
     renderRect.h = height;

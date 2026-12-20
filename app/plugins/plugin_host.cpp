@@ -70,6 +70,8 @@ void PluginHost::initialize()
     }
     m_initialized = true;
 
+    connect(this, &PluginHost::pluginsChanged, this, &PluginHost::refreshHud, Qt::UniqueConnection);
+
     m_configDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
                   QStringLiteral("/plugins");
     // Test hook: keep automated tests away from the user's real plugin config.
@@ -725,6 +727,34 @@ void PluginHost::releaseModifiers()
 #ifdef Q_OS_WIN
     InputHookWin::instance().releaseModifiers();
 #endif
+}
+
+void PluginHost::refreshHud()
+{
+    QStringList lines;
+    for (const auto& ptr : m_plugins) {
+        const Plugin& plugin = *ptr;
+        if (plugin.state != QLatin1String("running")) continue;
+        const QJsonArray items = plugin.panelSchema.value(QStringLiteral("items")).toArray();
+        for (const QJsonValue& value : items) {
+            const QJsonObject item = value.toObject();
+            if (!item.value(QStringLiteral("hud")).toBool()) continue;
+            const QString label = item.value(QStringLiteral("label")).toString();
+            const QString text = scalarToString(item.value(QStringLiteral("value")));
+            if (text.isEmpty()) {
+                lines << label;
+            }
+            else {
+                lines << QStringLiteral("%1: %2").arg(label, text);
+            }
+        }
+    }
+    const QString hud = lines.join(QLatin1Char('\n'));
+    if (hud != m_lastHudText) {
+        m_lastHudText = hud;
+        qInfo().noquote() << "PluginHost: HUD text changed (" << hud.size() << " chars)";
+        emit hudChanged(hud);
+    }
 }
 
 bool PluginHost::requestMouseMode(bool absolute)
