@@ -116,11 +116,30 @@ With the built-in `shortcut-filter` plugin:
 See `docs/implementation-status.md` in the workspace root for the exact local
 toolchain commands. The automated plugin tests live in `tests/plugin_tests/`.
 
+### Test-only environment switches
+
+The Windows low-level hook ignores `LLKHF_INJECTED` events by default (so local
+automation can never be captured accidentally). For automated end-to-end tests
+the hook has two opt-in debug switches, both **off by default**:
+
+* `MOONLIGHT_PLUGIN_ALLOW_SYNTHETIC_INPUT=1` — let `SendInput`-generated keys
+  run through the same decision path as real hardware.
+* `MOONLIGHT_PLUGIN_HOOK_TRACE=1` — write every key decision (`capture` /
+  `pass-to-os` / `action=remote|local|consume`) to the Moonlight log.
+
+Real-stream tests through Tailscale (`office-pc`, Desktop) verified: Win+R is
+captured and opens Run on the remote desktop; typing `cmd` + Enter opens a
+remote command prompt and `echo …` round-trips; in allowlist mode an
+`Ctrl+Shift+Esc` rule opens the **local** Task Manager only, `Alt+Tab` switches
+local windows only; in blocklist mode a `Ctrl+Esc` rule opens the Start menu on
+the remote only. See `docs/screenshots/stream-*.png`.
+
 Known Phase 1 limitations: no Host Agent / cursor / privacy plugins yet; session
 lifecycle events are not broadcast yet; modifiers that are passed to the OS for
 a local rule can still produce Windows' own bare-key side effects if a *remote*
-rule using the same modifier is combined (e.g. local Win+G plus remote Win+D);
-full-screen and multi-monitor edge cases of the low-level hook are untested on
-real hardware; a macro that very rapidly toggles a rule table would race with
-the hook thread (rule changes are intended to happen from the settings UI
-outside a stream).
+rule using the same modifier is combined (e.g. local Win+G plus remote Win+D or
+a blocklist Win+R rule); full-screen and multi-monitor edge cases of the
+low-level hook are untested; a macro that very rapidly toggles a rule table
+would race with the hook thread (rule changes are intended to happen from the
+settings UI outside a stream). `Ctrl+Alt+Del` and `Win+L` are handled by the
+Windows secure desktop and cannot be intercepted by `WH_KEYBOARD_LL`.

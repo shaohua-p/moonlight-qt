@@ -27,6 +27,22 @@ using namespace MoonlightShortcut;
 
 namespace {
 
+// Automated tests (and local debugging) can opt into feeding synthetic
+// SendInput events through the same decision path as real hardware. This is
+// off by default: locally injected input must never accidentally be captured
+// by the shortcut filter.
+bool allowSyntheticInput()
+{
+    static const bool allow = qEnvironmentVariableIsSet("MOONLIGHT_PLUGIN_ALLOW_SYNTHETIC_INPUT");
+    return allow;
+}
+
+bool traceHookInput()
+{
+    static const bool trace = qEnvironmentVariableIsSet("MOONLIGHT_PLUGIN_HOOK_TRACE");
+    return trace;
+}
+
 SDL_Scancode vkeyToScancodeFallback(WPARAM vkey)
 {
     switch (vkey) {
@@ -243,7 +259,7 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
     if (!isDown && !isUp) {
         return false;
     }
-    if (kb.flags & LLKHF_INJECTED) {
+    if ((kb.flags & LLKHF_INJECTED) && !allowSyntheticInput()) {
         return false;
     }
 
@@ -266,6 +282,11 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
     if (isDown) {
         if (modBit != 0) {
             const bool passToOs = shouldPassModifier(m_rules, modBit);
+            if (traceHookInput()) {
+                qInfo().noquote() << "InputHookWin trace: modifier down vk=" << Qt::hex << vk
+                                  << "mods=" << Qt::hex << int(m_heldMods)
+                                  << (passToOs ? "pass-to-os" : "capture");
+            }
             m_heldMods |= modBit;
             if (passToOs) {
                 return false;
@@ -286,7 +307,13 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
             return true;
         }
 
-        switch (actionForCombo(m_rules, m_heldMods, vk)) {
+        const ShortcutAction action = actionForCombo(m_rules, m_heldMods, vk);
+        if (traceHookInput()) {
+            qInfo().noquote() << "InputHookWin trace: key down vk=" << Qt::hex << vk
+                              << "mods=" << Qt::hex << int(m_heldMods)
+                              << "action=" << actionToString(action);
+        }
+        switch (action) {
         case ShortcutAction::Local:
             return false;
         case ShortcutAction::Remote:
