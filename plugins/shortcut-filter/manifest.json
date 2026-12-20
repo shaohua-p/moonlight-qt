@@ -1,0 +1,11 @@
+{
+  "id": "shortcut-filter",
+  "name": "系统快捷键过滤",
+  "version": "0.1.0",
+  "apiVersion": "1.0",
+  "entry": "main.lua",
+  "requiresHostAgent": false,
+  "capabilities": ["input.shortcut_rules", "input.release_modifiers", "ui.panel"],
+  "defaultEnabled": true,
+  "description": "串流时按规则把系统快捷键放行给本地系统，或只把列表里的快捷键捕获给远端。"
+}

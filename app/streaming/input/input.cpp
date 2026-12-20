@@ -5,6 +5,11 @@
 #include "path.h"
 #include "utils.h"
 
+#ifdef Q_OS_WIN
+#include "plugins/plugin_host.h"
+#include "plugins/input_hook_win.h"
+#endif
+
 #include <QtGlobal>
 
 SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight)
@@ -216,6 +221,12 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
 
 SdlInputHandler::~SdlInputHandler()
 {
+#ifdef Q_OS_WIN
+    // Make sure the plugin-host hook (if it was in use) is never left behind.
+    InputHookWin::instance().setActive(false, nullptr);
+    InputHookWin::instance().clearReleaseModifiersCallback();
+#endif
+
     for (int i = 0; i < MAX_GAMEPADS; i++) {
         if (m_GamepadState[i].mouseEmulationTimer != 0) {
             Session::get()->notifyMouseEmulationMode(false);
@@ -311,6 +322,30 @@ void SdlInputHandler::updateKeyboardGrabState()
 
     // Don't close the window on Alt+F4 when keyboard grab is enabled
     SDL_SetHint(SDL_HINT_WINDOWS_NO_CLOSE_ON_ALT_F4, shouldGrab ? "1" : "0");
+
+#ifdef Q_OS_WIN
+    // When a plugin has installed a shortcut rule table, the plugin host owns
+    // system-key capture instead of SDL's built-in keyboard grab. This allows
+    // individual shortcuts to be passed through to the local OS while the rest
+    // are still captured for the remote host.
+    if (PluginHost::instance().isShortcutFilterActive()) {
+        SDL_SetWindowKeyboardGrab(m_Window, SDL_FALSE);
+
+        InputHookWin::instance().setReleaseModifiersCallback([this]() { raiseAllKeys(); });
+        InputHookWin::instance().setActive(shouldGrab, m_Window);
+        if (!shouldGrab || InputHookWin::instance().isActive()) {
+            m_KeyboardCaptureActive = shouldGrab;
+            return;
+        }
+
+        // Installing our hook failed. Fall through to SDL's keyboard grab as a
+        // graceful fallback rather than leaving the user without capture.
+        qWarning() << "PluginHost: shortcut hook unavailable, falling back to SDL keyboard grab";
+    }
+    else {
+        InputHookWin::instance().setActive(false, nullptr);
+    }
+#endif
 
 #if SDL_VERSION_ATLEAST(2, 0, 15)
     // On SDL 2.0.15+, we can get keyboard-only grab on Win32, X11, and Wayland.

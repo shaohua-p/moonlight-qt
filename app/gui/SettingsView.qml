@@ -7,6 +7,7 @@ import StreamingPreferences 1.0
 import ComputerManager 1.0
 import SdlGamepadKeyNavigation 1.0
 import SystemProperties 1.0
+import PluginHost 1.0
 
 Flickable {
     id: settingsPage
@@ -1809,6 +1810,89 @@ Flickable {
                     ToolTip.text: qsTr("Display real-time stream performance information while streaming.") + "\n\n" +
                                   qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+S or Select+L1+R1+X.") + "\n\n" +
                                   qsTr("The performance overlay is not supported on Steam Link or Raspberry Pi.")
+                }
+            }
+        }
+
+        GroupBox {
+            id: pluginSettingsGroupBox
+            width: (parent.width - (parent.leftPadding + parent.rightPadding))
+            padding: 12
+            title: "<font color=\"skyblue\">" + qsTr("Plugins") + "</font>"
+            font.pointSize: 12
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 10
+
+                Label {
+                    visible: PluginHost.plugins.length === 0
+                    text: qsTr("No plugins found.")
+                    font.pointSize: 10
+                    opacity: 0.8
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+
+                Repeater {
+                    model: PluginHost.plugins
+
+                    delegate: ColumnLayout {
+                        id: pluginDelegate
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        property var pluginData: modelData
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: pluginDelegate.pluginData.name + "  v" + pluginDelegate.pluginData.version
+                                font.pointSize: 12
+                                font.bold: true
+                                wrapMode: Text.Wrap
+                            }
+
+                            CheckBox {
+                                text: pluginDelegate.pluginData.enabled ? qsTr("Enabled") : qsTr("Disabled")
+                                checked: pluginDelegate.pluginData.enabled
+                                onClicked: PluginHost.setPluginEnabled(pluginDelegate.pluginData.id, checked)
+                            }
+                        }
+
+                        Label {
+                            visible: pluginDelegate.pluginData.description.length > 0
+                            text: pluginDelegate.pluginData.description
+                            font.pointSize: 9
+                            opacity: 0.9
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                        }
+
+                        Label {
+                            visible: pluginDelegate.pluginData.state === "error"
+                            text: pluginDelegate.pluginData.error
+                            color: "#ff8a65"
+                            font.pointSize: 10
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                        }
+
+                        Label {
+                            visible: !pluginDelegate.pluginData.enabled
+                            text: qsTr("Plugin is disabled.")
+                            opacity: 0.7
+                            font.pointSize: 9
+                            Layout.fillWidth: true
+                        }
+
+                        PluginPanel {
+                            Layout.fillWidth: true
+                            plugin: pluginDelegate.pluginData
+                        }
+                    }
                 }
             }
         }

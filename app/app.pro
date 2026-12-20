@@ -204,7 +204,10 @@ SOURCES += \
     gui/sdlgamepadkeynavigation.cpp \
     streaming/video/overlaymanager.cpp \
     backend/systemproperties.cpp \
-    wm.cpp
+    wm.cpp \
+    plugins/lua_runtime.cpp \
+    plugins/plugin_host.cpp \
+    plugins/shortcut_rule.cpp
 
 HEADERS += \
     SDL_compat.h \
@@ -241,7 +244,18 @@ HEADERS += \
     settings/mappingmanager.h \
     gui/sdlgamepadkeynavigation.h \
     streaming/video/overlaymanager.h \
-    backend/systemproperties.h
+    backend/systemproperties.h \
+    plugins/lua_runtime.h \
+    plugins/plugin_host.h \
+    plugins/shortcut_rule.h
+
+# Plugin Host: embedded Lua 5.4.9 runtime
+include(plugins/lua.pri)
+
+win32 {
+    SOURCES += plugins/input_hook_win.cpp
+    HEADERS += plugins/input_hook_win.h plugins/scancodes_windows.h
+}
 
 # Platform-specific renderers and decoders
 ffmpeg {

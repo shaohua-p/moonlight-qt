@@ -68,6 +68,7 @@
 #include "streaming/session.h"
 #include "settings/streamingpreferences.h"
 #include "gui/sdlgamepadkeynavigation.h"
+#include "plugins/plugin_host.h"
 
 #if defined(Q_OS_WIN32)
 #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
@@ -1001,6 +1002,9 @@ int main(int argc, char *argv[])
                                                        return StreamingPreferences::get(qmlEngine);
                                                    });
 
+    // Plugin Host: exposes plugins and their declarative panels to QML.
+    qmlRegisterSingletonInstance("PluginHost", 1, 0, "PluginHost", &PluginHost::instance());
+
     // Create the identity manager on the main thread
     IdentityManager::get();
 
@@ -1025,6 +1029,11 @@ int main(int argc, char *argv[])
     }
 
     QQmlApplicationEngine engine;
+
+    // Discover plugins and start the enabled ones before the UI loads so their
+    // declarative panels are available to the settings page.
+    PluginHost::instance().initialize();
+
     QString initialView;
     bool hasGUI = true;
 
