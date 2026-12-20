@@ -206,6 +206,7 @@ SOURCES += \
     backend/systemproperties.cpp \
     wm.cpp \
     plugins/lua_runtime.cpp \
+    plugins/host_bridge.cpp \
     plugins/plugin_host.cpp \
     plugins/shortcut_rule.cpp
 
@@ -246,6 +247,7 @@ HEADERS += \
     streaming/video/overlaymanager.h \
     backend/systemproperties.h \
     plugins/lua_runtime.h \
+    plugins/host_bridge.h \
     plugins/plugin_host.h \
     plugins/shortcut_rule.h
 

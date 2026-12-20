@@ -1,6 +1,6 @@
 TEMPLATE = app
 TARGET = plugin_tests
-QT += core testlib
+QT += core network testlib
 CONFIG += console c++17 testcase
 CONFIG -= app_bundle
 
@@ -9,11 +9,13 @@ DEFINES += MOONLIGHT_TEST_REPO_ROOT=\\\"$$clean_path($$PWD/../..)\\\"
 INCLUDEPATH += $$PWD/../../app $$PWD/../../app/plugins
 SOURCES += \
     test_main.cpp \
+    $$PWD/../../app/plugins/host_bridge.cpp \
     $$PWD/../../app/plugins/shortcut_rule.cpp \
     $$PWD/../../app/plugins/lua_runtime.cpp \
     $$PWD/../../app/plugins/plugin_host.cpp
 HEADERS += \
     $$PWD/../../app/plugins/plugin_host.h \
+    $$PWD/../../app/plugins/host_bridge.h \
     $$PWD/../../app/plugins/lua_runtime.h \
     $$PWD/../../app/plugins/shortcut_rule.h
 

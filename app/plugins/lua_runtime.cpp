@@ -10,6 +10,7 @@
 
 #include "lua_runtime.h"
 #include "plugin_host.h"
+#include "host_bridge.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -311,6 +312,95 @@ int luaIsValidShortcut(lua_State* L)
     return 1;
 }
 
+// ---- moonlight.host.* (Phase 2 HostBridge) --------------------------------
+
+int luaHostIsConnected(lua_State* L)
+{
+    lua_pushboolean(L, HostBridge::instance().isConnected() ? 1 : 0);
+    return 1;
+}
+
+int luaHostCapabilities(lua_State* L)
+{
+    pushJsonValue(L, QJsonArray::fromStringList(HostBridge::instance().capabilities()));
+    return 1;
+}
+
+int luaHostConnect(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TTABLE);
+    QString convError;
+    const QJsonValue json = jsonFromLua(L, 1, &convError, 0);
+    if (!convError.isEmpty() || !json.isObject()) {
+        lua_pushnil(L);
+        const QByteArray msg = QByteArrayLiteral("moonlight.host.connect expects a table {host, port, token}");
+        lua_pushlstring(L, msg.constData(), static_cast<size_t>(msg.size()));
+        return 2;
+    }
+    const QJsonObject options = json.toObject();
+    const QString host = options.value(QStringLiteral("host")).toString();
+    const quint16 port = static_cast<quint16>(options.value(QStringLiteral("port")).toInt(47600));
+    const QString token = options.value(QStringLiteral("token")).toString();
+    QString error;
+    if (!HostBridge::instance().connectToAgent(host, port, token, &error)) {
+        lua_pushnil(L);
+        const QByteArray utf8 = error.toUtf8();
+        lua_pushlstring(L, utf8.constData(), static_cast<size_t>(utf8.size()));
+        return 2;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int luaHostDisconnect(lua_State* L)
+{
+    Q_UNUSED(L);
+    HostBridge::instance().disconnectFromAgent();
+    return 0;
+}
+
+int luaHostRequest(lua_State* L)
+{
+    const char* type = luaL_checkstring(L, 1);
+    QJsonObject payload;
+    if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
+        QString convError;
+        const QJsonValue json = jsonFromLua(L, 2, &convError, 0);
+        if (!convError.isEmpty() || !json.isObject()) {
+            return luaL_error(L, "moonlight.host.request: payload must be a table");
+        }
+        payload = json.toObject();
+    }
+    QString id;
+    if (!HostBridge::instance().sendRequest(QString::fromUtf8(type), payload, &id)) {
+        lua_pushnil(L);
+        const QByteArray error = HostBridge::instance().lastError().toUtf8();
+        lua_pushlstring(L, error.constData(), static_cast<size_t>(error.size()));
+        return 2;
+    }
+    const QByteArray idUtf8 = id.toUtf8();
+    lua_pushlstring(L, idUtf8.constData(), static_cast<size_t>(idUtf8.size()));
+    return 1;
+}
+
+int luaMouseSetMode(lua_State* L)
+{
+    LuaRuntime* rt = runtimeFromState(L);
+    const char* mode = luaL_checkstring(L, 1);
+    bool absolute = false;
+    if (std::strcmp(mode, "absolute") == 0) {
+        absolute = true;
+    }
+    else if (std::strcmp(mode, "relative") == 0) {
+        absolute = false;
+    }
+    else {
+        return luaL_error(L, "moonlight.mouse.set_mode: expected 'absolute' or 'relative'");
+    }
+    lua_pushboolean(L, rt->host()->requestMouseMode(absolute) ? 1 : 0);
+    return 1;
+}
+
 int luaUiPanel(lua_State* L)
 {
     LuaRuntime* rt = runtimeFromState(L);
@@ -384,6 +474,18 @@ void registerMoonlight(lua_State* L)
     lua_pushcfunction(L, luaReleaseModifiers); lua_setfield(L, -2, "release_modifiers");
     lua_pushcfunction(L, luaIsValidShortcut); lua_setfield(L, -2, "is_valid_shortcut");
     lua_setfield(L, -2, "input");
+
+    lua_newtable(L); // moonlight.host
+    lua_pushcfunction(L, luaHostIsConnected); lua_setfield(L, -2, "is_connected");
+    lua_pushcfunction(L, luaHostCapabilities); lua_setfield(L, -2, "capabilities");
+    lua_pushcfunction(L, luaHostConnect); lua_setfield(L, -2, "connect");
+    lua_pushcfunction(L, luaHostDisconnect); lua_setfield(L, -2, "disconnect");
+    lua_pushcfunction(L, luaHostRequest); lua_setfield(L, -2, "request");
+    lua_setfield(L, -2, "host");
+
+    lua_newtable(L); // moonlight.mouse
+    lua_pushcfunction(L, luaMouseSetMode); lua_setfield(L, -2, "set_mode");
+    lua_setfield(L, -2, "mouse");
 
     lua_newtable(L); // moonlight.ui
     lua_pushcfunction(L, luaUiPanel); lua_setfield(L, -2, "panel");

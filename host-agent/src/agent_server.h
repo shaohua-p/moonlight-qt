@@ -3,12 +3,14 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
 class QSslServer;
 class QSslSocket;
 class QTimer;
+class CursorMonitor;
 
 class AgentServer : public QObject
 {
@@ -50,6 +52,8 @@ private:
 
     QSslServer* m_server = nullptr;
     QTimer* m_watchdog = nullptr;
+    CursorMonitor* m_cursorMonitor = nullptr;
+    QSet<QSslSocket*> m_cursorSubscribers;
     QString m_token;
     QHash<QSslSocket*, Connection*> m_connections;
 };

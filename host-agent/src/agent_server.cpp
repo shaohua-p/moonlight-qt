@@ -1,5 +1,6 @@
 #include "agent_server.h"
 #include "agent_config.h"
+#include "cursor_monitor.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -26,6 +27,17 @@ AgentServer::AgentServer(QObject* parent) : QObject(parent)
     m_watchdog = new QTimer(this);
     m_watchdog->setInterval(1000);
     connect(m_watchdog, &QTimer::timeout, this, &AgentServer::onWatchdogTick);
+
+    m_cursorMonitor = new CursorMonitor(this);
+    connect(m_cursorMonitor, &CursorMonitor::cursorStateChanged, this, [this](const QJsonObject& state) {
+        const QSet<QSslSocket*> subscribers = m_cursorSubscribers;
+        for (QSslSocket* socket : subscribers) {
+            Connection* c = m_connections.value(socket);
+            if (c != nullptr && c->authenticated) {
+                sendMessage(c, QStringLiteral("cursor.state"), state);
+            }
+        }
+    });
 }
 
 AgentServer::~AgentServer()
@@ -186,6 +198,8 @@ void AgentServer::onDisconnected()
     Connection* connection = m_connections.take(socket);
     if (connection != nullptr) {
         qInfo().noquote() << "AgentServer: client disconnected" << connection->peer;
+        m_cursorSubscribers.remove(socket);
+        if (m_cursorSubscribers.isEmpty()) m_cursorMonitor->stop();
         delete connection;
     }
     socket->deleteLater();
@@ -198,6 +212,8 @@ void AgentServer::dropConnection(Connection* connection, const QString& reason)
     }
     qWarning().noquote() << "AgentServer: dropping" << connection->peer << ":" << reason;
     m_connections.remove(connection->socket);
+    m_cursorSubscribers.remove(connection->socket);
+    if (m_cursorSubscribers.isEmpty()) m_cursorMonitor->stop();
     connection->socket->disconnect(this);
     // Graceful close so a final auth.error / error reply can still be flushed.
     connection->socket->disconnectFromHost();
@@ -272,13 +288,26 @@ void AgentServer::handleLine(Connection* connection, const QByteArray& line)
         sendMessage(connection, QStringLiteral("system.pong"), pong, id);
     }
     else if (type == QLatin1String("cursor.subscribe")) {
-        // Cursor state streaming is wired in when the CursorMonitor lands; for
-        // the skeleton acknowledge the subscription and report rate=0.
+        const bool enable = payload.value(QStringLiteral("enable")).toBool(true);
+        const int rateHz = qBound(1, payload.value(QStringLiteral("rateHz")).toInt(30), 60);
+        bool subscribed = false;
+        if (enable) {
+            m_cursorSubscribers.insert(connection->socket);
+            subscribed = true;
+        }
+        else {
+            m_cursorSubscribers.remove(connection->socket);
+            if (m_cursorSubscribers.isEmpty()) m_cursorMonitor->stop();
+        }
         QJsonObject ack;
-        ack.insert(QStringLiteral("subscribed"), false);
-        ack.insert(QStringLiteral("rateHz"), 0);
-        ack.insert(QStringLiteral("reason"), QStringLiteral("cursor monitor not available in this build"));
+        ack.insert(QStringLiteral("subscribed"), subscribed);
+        ack.insert(QStringLiteral("rateHz"), subscribed ? rateHz : 0);
         sendMessage(connection, QStringLiteral("cursor.subscribe.ack"), ack, id);
+        // Start after the ack: start() samples immediately and emits the first
+        // cursor.state, so the client sees ack then state.
+        if (subscribed) {
+            m_cursorMonitor->start(rateHz);
+        }
     }
     else {
         sendMessage(connection, QStringLiteral("error"),

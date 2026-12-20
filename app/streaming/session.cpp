@@ -33,6 +33,7 @@
 #include <openssl/rand.h>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QRunnable>
 #include <QThread>
 #include <QThreadPool>
@@ -2015,7 +2016,16 @@ void Session::exec()
     // Hijack this thread to be the SDL main thread. We have to do this
     // because we want to suspend all Qt processing until the stream is over.
     SDL_Event event;
+    // The plugin HostBridge (QSslSocket, timers) lives on this thread. Pump
+    // posted Qt events at a low rate so plugin host traffic (cursor.state,
+    // heartbeats) keeps flowing while the SDL loop owns the main thread.
+    QElapsedTimer pluginEventPump;
+    pluginEventPump.start();
     for (;;) {
+        if (pluginEventPump.elapsed() >= 50) {
+            pluginEventPump.restart();
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        }
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
         // SDL 2.0.18 has a proper wait event implementation that uses platform
         // support to block on events rather than polling on Windows, macOS, X11,

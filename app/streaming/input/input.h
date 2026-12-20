@@ -149,6 +149,11 @@ public:
 
     void setCaptureActive(bool active);
 
+    // Used by the plugin host (moonlight.mouse.set_mode). Toggles between
+    // remote-desktop (absolute) and game (relative) mouse mode while keeping
+    // the current capture state intact.
+    bool setAbsoluteMouseMode(bool absolute);
+
     bool isMouseInVideoRegion(int mouseX, int mouseY, int windowWidth = -1, int windowHeight = -1);
 
     void updateKeyboardGrabState();

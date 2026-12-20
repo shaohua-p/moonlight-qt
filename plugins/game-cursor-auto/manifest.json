@@ -1,0 +1,11 @@
+{
+  "id": "game-cursor-auto",
+  "name": "游戏鼠标模式自动切换",
+  "version": "0.1.0",
+  "apiVersion": "1.0",
+  "entry": "main.lua",
+  "requiresHostAgent": true,
+  "capabilities": ["host.cursor_state", "mouse.mode", "ui.panel"],
+  "defaultEnabled": false,
+  "description": "连接 Host Agent 读取远端光标状态（显隐/透明/裁剪/回中/前台进程），按需在绝对与相对鼠标模式间切换。"
+}

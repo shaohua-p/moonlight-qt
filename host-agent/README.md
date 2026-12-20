@@ -4,8 +4,10 @@ Standalone Windows companion service that exposes a small control channel for
 Moonlight client plugins. This first cut is the secure transport/session
 skeleton: OpenSSL TLS server, per-install token, self-signed certificate
 generation + fingerprint output, authenticated JSON-line messages, heartbeat
-watchdog and structured logging. CursorMonitor / privacy / system control are
-the next Phase 2/3 steps and will plug into the same message dispatcher.
+watchdog and structured logging. CursorMonitor (visibility, transparent cursor,
+clip, center-reset heuristic, foreground process/title/fullscreen) is integrated
+via `cursor.subscribe`. Privacy / system control are the next Phase 3 steps and
+will plug into the same message dispatcher.
 
 ## Run
 
@@ -36,7 +38,7 @@ Envelope: `{"v":1,"type":"...","id":"req-1","ts":<ms>,"payload":{...}}`
 | `auth.hello` `{token, client}` | `auth.ok` `{ok, agent, version, capabilities[]}` | Invalid token: `auth.error` + disconnect. Must be the first message. |
 | `session.heartbeat` | `session.heartbeat.ack` `{time}` | Any authenticated message refreshes the peer's 30s idle watchdog. |
 | `system.ping` `{nonce}` | `system.pong` (echo payload + `agentTime`) | Connectivity probe. |
-| `cursor.subscribe` `{enable, rateHz}` | `cursor.subscribe.ack` | Skeleton: currently replies `subscribed:false` until CursorMonitor is wired. |
+| `cursor.subscribe` `{enable, rateHz}` | `cursor.subscribe.ack` + `cursor.state` | Starts/stops CursorMonitor (1–60 Hz sampling, emitted on change, ≤20 Hz). State: `visible`, `isTransparent`, `clipped`, `clipRect`, `centerResetRate`, `windowTitle`, `processName`, `isFullscreen`. |
 | anything else | `error` `{code:"unsupported"}` | Authentication required first (`auth_required` + disconnect otherwise). |
 
 Capabilities announced for now: `session.heartbeat`, `cursor.state`, `system.ping`.
@@ -55,12 +57,12 @@ nmake release
 Manual protocol smoke test (PowerShell, warns: validation callback `return $true`
 is only for the local test; production client must pin the fingerprint) was run:
 TLS 1.3 handshake, wrong-token rejection, `auth.ok`, heartbeat ack, ping/pong
-and unsupported-type error all work.
+and unsupported-type error all work. A live `cursor.subscribe` returned
+`cursor.state` with `visible:true, isTransparent:false, clipped:false,
+processName:<foreground exe>, windowTitle:<...>, centerResetRate:0`.
 
 ## Not yet done (next commits)
 
-* Client `HostBridge` (QSslSocket + pinning + reconnect + Lua `moonlight.host`)
-* `CursorMonitor` (visibility / transparent cursor / clip / center reset /
-  foreground process) and streaming `cursor.state`
-* `game-cursor-auto` plugin + in-stream HUD
+* Named Pipe transport for local-only control and reconnect/backoff polish
+* in-stream HUD for plugin panels
 * privacy/watchdog/system control providers (Phase 3)

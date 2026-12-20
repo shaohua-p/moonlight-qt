@@ -45,11 +45,25 @@ Available functions:
 | `moonlight.ui.panel(schema)` | Register/replace this plugin's declarative panel. Returns `true` or `nil, error`. |
 | `moonlight.ui.set_value(panel_id, item_id, value)` | Update a panel item's `value`; QML refreshes immediately. |
 | `moonlight.ui.notify(level, text)` | Show a transient message above the panel (`info`/`warn`/`error`). |
+| `moonlight.host.connect({host, port, token})` | Start an async TLS connection to the Host Agent (TOFU certificate pinning + token). |
+| `moonlight.host.is_connected()` / `.capabilities()` | HostBridge state / capability array (`cursor.state`, `session.heartbeat`, `system.ping`). |
+| `moonlight.host.request(type, payload)` | Send an agent request; returns request id or `nil, error` (e.g. `cursor.subscribe`). |
+| `moonlight.host.disconnect()` | Drop the agent connection. |
+| `moonlight.mouse.set_mode("relative" \| "absolute")` | Switch the active stream's mouse mode (returns true when a stream input handler is active). |
 
-Host events currently raised: `ui_changed` (`payload = {panel, item, value}`),
-`ui_action` (`payload = {panel, item}` for buttons). `PluginHost::dispatchEvent`
-is available for future session/host events but session lifecycle events are
-not wired in Phase 1.
+Events raised by the host: `ui_changed` (`payload = {panel, item, value}`),
+`ui_action` (`payload = {panel, item}` for buttons), `session_connecting`,
+`session_connected`, `session_disconnecting`, `session_disconnected`,
+`app_changed` (`{host, app, width, height, fps}`), `focus_changed` (`{focused}`),
+`host_connected` / `host_disconnected` (`{capabilities, host, port}`),
+`host_cursor_state` (cursor state object), `host_message` (`{type, id, ...payload}`
+for other agent messages such as request replies).
+
+The `game-cursor-auto` plugin uses the Host Agent link: fill in agent host / port /
+token in its settings panel, click “保存并连接”, then it subscribes to
+`cursor.state`; `auto_switch` is off by default and, when enabled, chooses
+relative mode for hidden/clipped/center-reset cursors and absolute mode for a
+visible unclipped desktop cursor. It can also switch manually from its buttons.
 
 ## Declarative panel schema
 

@@ -16,6 +16,7 @@
 #include <QStringList>
 #include <QVariantList>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -58,6 +59,9 @@ public:
                        const QJsonValue& value, QString* error);
     void notifyFromPlugin(const QString& pluginId, const QString& level, const QString& text);
     void releaseModifiers();
+    bool requestMouseMode(bool absolute);
+    void setMouseModeCallback(std::function<bool(bool)> callback) { m_mouseModeCallback = std::move(callback); }
+    void clearMouseModeCallback() { m_mouseModeCallback = nullptr; }
 
     // Broadcast an event to every running plugin that registered a handler.
     // Returns the number of plugins whose handler ran successfully.
@@ -113,4 +117,5 @@ private:
     QString m_pluginDirectory;
     QString m_configDir;
     bool m_initialized = false;
+    std::function<bool(bool)> m_mouseModeCallback;
 };

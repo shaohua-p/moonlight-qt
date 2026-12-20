@@ -5,8 +5,8 @@
 #include "path.h"
 #include "utils.h"
 
-#ifdef Q_OS_WIN
 #include "plugins/plugin_host.h"
+#ifdef Q_OS_WIN
 #include "plugins/input_hook_win.h"
 #endif
 
@@ -217,10 +217,18 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     SDL_zero(m_LastTouchDownEvent);
     SDL_zero(m_LastTouchUpEvent);
     SDL_zero(m_TouchDownEvent);
+
+    // Let plugins request absolute/relative mouse mode changes while this
+    // input handler is active (used by the game-cursor-auto plugin).
+    PluginHost::instance().setMouseModeCallback([this](bool absolute) {
+        return setAbsoluteMouseMode(absolute);
+    });
 }
 
 SdlInputHandler::~SdlInputHandler()
 {
+    PluginHost::instance().clearMouseModeCallback();
+
 #ifdef Q_OS_WIN
     // Make sure the plugin-host hook (if it was in use) is never left behind.
     InputHookWin::instance().setActive(false, nullptr);
@@ -435,6 +443,29 @@ void SdlInputHandler::setCaptureActive(bool active)
 
     // Now update the keyboard grab
     updateKeyboardGrabState();
+}
+
+bool SdlInputHandler::setAbsoluteMouseMode(bool absolute)
+{
+    if (m_AbsoluteMouseMode == absolute) {
+        return true;
+    }
+
+    // Toggle the mode using the same safe sequence as the Ctrl+Alt+Shift+M
+    // special combo: drop capture, switch mode, then restore capture state.
+    const bool wasActive = isCaptureActive();
+    if (wasActive) {
+        setCaptureActive(false);
+    }
+    m_AbsoluteMouseMode = absolute;
+    if (wasActive) {
+        setCaptureActive(true);
+    }
+
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "Plugin mouse mode switch: %s",
+                absolute ? "absolute (remote desktop)" : "relative (game)");
+    return true;
 }
 
 void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)

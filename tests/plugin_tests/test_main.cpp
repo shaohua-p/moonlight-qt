@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 
 #include "plugins/lua_runtime.h"
+#include "plugins/host_bridge.h"
 #include "plugins/plugin_host.h"
 #include "plugins/shortcut_rule.h"
 
@@ -503,6 +504,37 @@ end)
         // Clean up config so the next test run isn't affected (the temp dir
         // would be removed anyway, but keep the shutdown path exercised).
         host.triggerAction(QStringLiteral("shortcut-filter"), QStringLiteral("reset"));
+    }
+
+    // Optional live integration test: requires a running MoonlightHostAgent on
+    // 127.0.0.1:47600 and MOONLIGHT_TEST_AGENT_TOKEN in the environment.
+    void hostBridgeAgainstLocalAgent()
+    {
+        const QByteArray token = qgetenv("MOONLIGHT_TEST_AGENT_TOKEN");
+        if (token.isEmpty()) {
+            QSKIP("MOONLIGHT_TEST_AGENT_TOKEN not set; skipping live HostBridge test");
+        }
+
+        HostBridge& bridge = HostBridge::instance();
+        QSignalSpy stateSpy(&bridge, &HostBridge::stateChanged);
+        QSignalSpy cursorSpy(&bridge, &HostBridge::cursorStateReceived);
+        QString error;
+        QVERIFY2(bridge.connectToAgent(QStringLiteral("127.0.0.1"), 47600,
+                                       QString::fromLatin1(token), &error), qPrintable(error));
+        QTRY_VERIFY_WITH_TIMEOUT(bridge.isConnected(), 5000);
+        QVERIFY(stateSpy.count() >= 1);
+        QVERIFY(bridge.capabilities().contains(QStringLiteral("cursor.state")));
+
+        QVERIFY(bridge.sendRequest(QStringLiteral("cursor.subscribe"),
+                                   QJsonObject{{QStringLiteral("enable"), true},
+                                               {QStringLiteral("rateHz"), 30}}));
+        QTRY_VERIFY_WITH_TIMEOUT(cursorSpy.count() > 0, 3000);
+        QVERIFY(bridge.lastCursorState().contains(QStringLiteral("visible")));
+        QVERIFY(bridge.lastCursorState().contains(QStringLiteral("isTransparent")));
+        QVERIFY(bridge.lastCursorState().contains(QStringLiteral("processName")));
+
+        bridge.disconnectFromAgent();
+        QTRY_VERIFY_WITH_TIMEOUT(!bridge.isConnected(), 3000);
     }
 };
 

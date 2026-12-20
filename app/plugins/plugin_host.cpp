@@ -248,13 +248,6 @@ void PluginHost::loadRuntime(Plugin& plugin)
     plugin.panelSchema = QJsonObject();
     plugin.runtime.reset();
 
-    if (plugin.requiresHostAgent) {
-        plugin.state = QStringLiteral("error");
-        plugin.error = QStringLiteral("This plugin requires a Host Agent (not available in this build yet).");
-        qWarning().noquote() << "PluginHost:" << plugin.id << plugin.error;
-        return;
-    }
-
     plugin.runtime = std::make_unique<LuaRuntime>(this, plugin.id);
     plugin.state = QStringLiteral("running");
 
@@ -732,6 +725,14 @@ void PluginHost::releaseModifiers()
 #ifdef Q_OS_WIN
     InputHookWin::instance().releaseModifiers();
 #endif
+}
+
+bool PluginHost::requestMouseMode(bool absolute)
+{
+    if (!m_mouseModeCallback) {
+        return false;
+    }
+    return m_mouseModeCallback(absolute);
 }
 
 void PluginHost::rebuildShortcutTable()
