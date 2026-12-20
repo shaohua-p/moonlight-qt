@@ -424,6 +424,27 @@ bool shouldPassModifier(const ShortcutRuleSet& set, quint8 modifierBit)
     return false;
 }
 
+bool needsDeferredWinHandling(const ShortcutRuleSet& set)
+{
+    if (!set.active) {
+        return false;
+    }
+    bool hasLocalWin = (set.defaultAction == ShortcutAction::Local);
+    bool hasRemoteWin = (set.defaultAction == ShortcutAction::Remote);
+    for (auto it = set.rules.constBegin(); it != set.rules.constEnd(); ++it) {
+        if (!((it.key() >> 16) & ModWin)) {
+            continue;
+        }
+        if (it.value() == ShortcutAction::Local) {
+            hasLocalWin = true;
+        }
+        else if (it.value() == ShortcutAction::Remote) {
+            hasRemoteWin = true;
+        }
+    }
+    return hasLocalWin && hasRemoteWin;
+}
+
 QString actionToString(ShortcutAction action)
 {
     switch (action) {

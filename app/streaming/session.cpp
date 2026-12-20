@@ -6,6 +6,7 @@
 #include <Limelight.h>
 #include "SDL_compat.h"
 #include "utils.h"
+#include "plugins/plugin_host.h"
 
 #ifdef HAVE_FFMPEG
 #include "video/ffmpeg.h"
@@ -41,6 +42,7 @@
 #include <QGuiApplication>
 #include <QCursor>
 #include <QScreen>
+#include <QJsonObject>
 
 #include <math.h>
 #include <stdarg.h>
@@ -1785,6 +1787,13 @@ void Session::start()
     // We're now active
     s_ActiveSession = this;
 
+    {
+        QJsonObject payload;
+        payload.insert(QStringLiteral("host"), m_Computer->name);
+        payload.insert(QStringLiteral("app"), m_App.name);
+        PluginHost::instance().dispatchEvent(QStringLiteral("session_connecting"), payload);
+    }
+
     // Initialize the gamepad code with our preferences
     // NB: m_InputHandler must be initialize before starting the connection.
     m_InputHandler = new SdlInputHandler(*m_Preferences, m_StreamConfig.width, m_StreamConfig.height);
@@ -1983,6 +1992,17 @@ void Session::exec()
     // (m_UnexpectedTermination is set back to true).
     m_UnexpectedTermination = false;
 
+    {
+        QJsonObject payload;
+        payload.insert(QStringLiteral("host"), m_Computer->name);
+        payload.insert(QStringLiteral("app"), m_App.name);
+        payload.insert(QStringLiteral("width"), m_StreamConfig.width);
+        payload.insert(QStringLiteral("height"), m_StreamConfig.height);
+        payload.insert(QStringLiteral("fps"), m_StreamConfig.fps);
+        PluginHost::instance().dispatchEvent(QStringLiteral("session_connected"), payload);
+        PluginHost::instance().dispatchEvent(QStringLiteral("app_changed"), payload);
+    }
+
     // Start rich presence to indicate we're in game
     RichPresenceManager presence(*m_Preferences, m_App.name);
 
@@ -2081,12 +2101,16 @@ void Session::exec()
                     m_AudioMuted = true;
                 }
                 m_InputHandler->notifyFocusLost();
+                PluginHost::instance().dispatchEvent(QStringLiteral("focus_changed"),
+                                                     QJsonObject{{QStringLiteral("focused"), false}});
                 break;
             case SDL_WINDOWEVENT_FOCUS_GAINED:
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = false;
                 }
                 m_InputHandler->notifyFocusGained();
+                PluginHost::instance().dispatchEvent(QStringLiteral("focus_changed"),
+                                                     QJsonObject{{QStringLiteral("focused"), true}});
                 break;
             case SDL_WINDOWEVENT_LEAVE:
                 m_InputHandler->notifyMouseLeave();
@@ -2340,6 +2364,13 @@ void Session::exec()
     }
 
 DispatchDeferredCleanup:
+    {
+        QJsonObject payload;
+        payload.insert(QStringLiteral("host"), m_Computer->name);
+        payload.insert(QStringLiteral("app"), m_App.name);
+        PluginHost::instance().dispatchEvent(QStringLiteral("session_disconnecting"), payload);
+    }
+
     // Switch back to synchronous logging mode
     StreamUtils::exitAsyncLoggingMode();
 
@@ -2408,4 +2439,11 @@ DispatchDeferredCleanup:
     // When it is complete, it will release our s_ActiveSessionSemaphore
     // reference.
     QThreadPool::globalInstance()->start(new DeferredSessionCleanupTask(this));
+
+    {
+        QJsonObject payload;
+        payload.insert(QStringLiteral("host"), m_Computer->name);
+        payload.insert(QStringLiteral("app"), m_App.name);
+        PluginHost::instance().dispatchEvent(QStringLiteral("session_disconnected"), payload);
+    }
 }

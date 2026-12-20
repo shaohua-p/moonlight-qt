@@ -72,6 +72,13 @@ ShortcutAction actionForCombo(const ShortcutRuleSet& set, quint8 heldMods, quint
 // Windows can process the shortcut itself.
 bool shouldPassModifier(const ShortcutRuleSet& set, quint8 modifierBit);
 
+// True when Win-key combos exist for both Local and Remote outcomes. Passing
+// Win straight to the OS would make a bare Win release open the Start menu
+// after a captured remote combo; swallowing it would break local Win
+// shortcuts. The Windows hook therefore buffers Win down/up and decides when
+// the next key (or the Win release) arrives.
+bool needsDeferredWinHandling(const ShortcutRuleSet& set);
+
 QString actionToString(ShortcutAction action);
 bool actionFromString(const QString& text, ShortcutAction* action);
 

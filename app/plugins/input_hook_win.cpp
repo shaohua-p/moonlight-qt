@@ -43,6 +43,21 @@ bool traceHookInput()
     return trace;
 }
 
+// dwExtraInfo tag for our own local-replay SendInput events. They must always
+// pass through the hook, even when the synthetic-input test switch is on.
+constexpr ULONG_PTR kInjectionTag = 0x4D4C504C; // 'MLPL'
+
+void sendInjectedKey(quint16 vk, quint16 scanCode, bool extended, bool up)
+{
+    INPUT input = {};
+    input.type = INPUT_KEYBOARD;
+    input.ki.wVk = vk;
+    input.ki.wScan = scanCode;
+    input.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
+    input.ki.dwExtraInfo = kInjectionTag;
+    SendInput(1, &input, sizeof(input));
+}
+
 SDL_Scancode vkeyToScancodeFallback(WPARAM vkey)
 {
     switch (vkey) {
@@ -203,6 +218,13 @@ void InputHookWin::resetState()
 {
     m_heldMods = 0;
     m_swallowedKeys.clear();
+    m_winPending = false;
+    m_pendingWinVk = 0;
+    m_pendingWinScan = 0;
+    m_pendingWinExtended = false;
+    m_pendingWinSentRemote = false;
+    m_pendingWinDecidedLocal = false;
+    m_pendingWinLocalKeys.clear();
 }
 
 void InputHookWin::setActive(bool active, void* sdlWindow)
@@ -259,6 +281,11 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
     if (!isDown && !isUp) {
         return false;
     }
+    // Our own SendInput local replays always pass straight through; they must
+    // not be re-captured even in the synthetic-input test mode.
+    if (kb.dwExtraInfo == kInjectionTag) {
+        return false;
+    }
     if ((kb.flags & LLKHF_INJECTED) && !allowSyntheticInput()) {
         return false;
     }
@@ -280,6 +307,28 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
     const quint8 modBit = modifierBitForVirtualKey(vk);
 
     if (isDown) {
+        // Deferred Win handling: when local and remote Win combos both exist,
+        // hold Win back until the next key or the Win release tells us where
+        // this chord belongs. Passing Win to the OS before a captured combo
+        // would make Windows open the Start menu on Win release; swallowing it
+        // unconditionally would break local Win shortcuts.
+        if (modBit == ModWin && needsDeferredWinHandling(m_rules)) {
+            if (!m_winPending) {
+                m_winPending = true;
+                m_pendingWinVk = vk;
+                m_pendingWinScan = scanCode;
+                m_pendingWinExtended = extended;
+                m_pendingWinSentRemote = false;
+                m_pendingWinDecidedLocal = false;
+                m_pendingWinLocalKeys.clear();
+                if (traceHookInput()) {
+                    qInfo().noquote() << "InputHookWin trace: Win down deferred vk=" << Qt::hex << vk;
+                }
+            }
+            m_heldMods |= modBit;
+            return true;
+        }
+
         if (modBit != 0) {
             const bool passToOs = shouldPassModifier(m_rules, modBit);
             if (traceHookInput()) {
@@ -306,6 +355,9 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
             }
             return true;
         }
+        if (m_winPending && m_pendingWinLocalKeys.contains(vk)) {
+            return true; // auto-repeat of an already replayed local Win chord
+        }
 
         const ShortcutAction action = actionForCombo(m_rules, m_heldMods, vk);
         if (traceHookInput()) {
@@ -313,6 +365,33 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
                               << "mods=" << Qt::hex << int(m_heldMods)
                               << "action=" << actionToString(action);
         }
+
+        if (m_winPending) {
+            if (action == ShortcutAction::Local) {
+                if (!m_pendingWinLocalKeys.contains(vk)) {
+                    m_pendingWinLocalKeys.insert(vk);
+                    injectLocalWinChord(vk, scanCode, extended);
+                    if (traceHookInput()) {
+                        qInfo().noquote() << "InputHookWin trace: local Win chord replayed with SendInput vk="
+                                          << Qt::hex << vk;
+                    }
+                }
+                m_pendingWinDecidedLocal = true;
+                return true;
+            }
+
+            // Remote (or consume): the buffered Win goes to the remote side.
+            if (!m_pendingWinSentRemote) {
+                m_pendingWinSentRemote = true;
+                synthesizeKey(true, m_pendingWinVk, m_pendingWinScan, m_pendingWinExtended, false);
+            }
+            m_swallowedKeys.insert(vk, action == ShortcutAction::Remote);
+            if (action == ShortcutAction::Remote) {
+                synthesizeKey(true, vk, scanCode, extended, false);
+            }
+            return true;
+        }
+
         switch (action) {
         case ShortcutAction::Local:
             return false;
@@ -328,10 +407,48 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
     }
 
     // Key up
+    if (modBit == ModWin && m_winPending && vk == m_pendingWinVk) {
+        bool sendRemoteUp = m_pendingWinSentRemote;
+        if (!m_pendingWinSentRemote && !m_pendingWinDecidedLocal) {
+            // A lone Win tap mirrors the rule default: remote captures it,
+            // local replays a Win press so the local Start menu opens.
+            if (m_rules.defaultAction == ShortcutAction::Remote) {
+                synthesizeKey(true, vk, scanCode, extended, false);
+                sendRemoteUp = true;
+            }
+            else {
+                injectLocalWinTap();
+            }
+        }
+
+        m_heldMods &= static_cast<quint8>(~modBit);
+        if (sendRemoteUp) {
+            synthesizeKey(false, vk, scanCode, extended, false);
+        }
+        if (traceHookInput()) {
+            qInfo().noquote() << "InputHookWin trace: Win up deferred-resolved remote=" << sendRemoteUp
+                              << "local=" << m_pendingWinDecidedLocal;
+        }
+
+        m_winPending = false;
+        m_pendingWinVk = 0;
+        m_pendingWinScan = 0;
+        m_pendingWinExtended = false;
+        m_pendingWinSentRemote = false;
+        m_pendingWinDecidedLocal = false;
+        m_pendingWinLocalKeys.clear();
+        return true;
+    }
+
     if (modBit != 0) {
         // Remove the modifier before building the event so keysym.mod matches
         // what SDL would report for a modifier key release.
         m_heldMods &= static_cast<quint8>(~modBit);
+    }
+
+    if (m_winPending && m_pendingWinLocalKeys.remove(vk)) {
+        // Physical key-up of a chord we already replayed to the local OS.
+        return true;
     }
 
     const auto swallowed = m_swallowedKeys.find(vk);
@@ -344,6 +461,20 @@ bool InputHookWin::handleLowLevelEvent(unsigned int message, const void* kbStruc
         return true;
     }
     return false;
+}
+
+void InputHookWin::injectLocalWinChord(quint16 vk, quint16 scanCode, bool extended)
+{
+    sendInjectedKey(m_pendingWinVk, m_pendingWinScan, m_pendingWinExtended, false);
+    sendInjectedKey(vk, scanCode, extended, false);
+    sendInjectedKey(vk, scanCode, extended, true);
+    sendInjectedKey(m_pendingWinVk, m_pendingWinScan, m_pendingWinExtended, true);
+}
+
+void InputHookWin::injectLocalWinTap()
+{
+    sendInjectedKey(m_pendingWinVk, m_pendingWinScan, m_pendingWinExtended, false);
+    sendInjectedKey(m_pendingWinVk, m_pendingWinScan, m_pendingWinExtended, true);
 }
 
 void InputHookWin::synthesizeKey(bool down, quint16 vk, quint16 scanCode, bool extended, bool repeat)

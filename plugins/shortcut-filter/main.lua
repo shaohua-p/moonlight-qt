@@ -59,12 +59,14 @@ end
 
 rules = sanitize_list(moonlight.config.get("rules", {}))
 rebuild_seen()
+local streaming = false
 
 local function status_text()
+    local suffix = streaming and " · 串流中" or ""
     if mode == MODE_ALLOWLIST then
-        return string.format("白名单放行 · %d 条规则（系统快捷键默认捕获给远端）", #rules)
+        return string.format("白名单放行 · %d 条规则%s（系统快捷键默认捕获给远端）", #rules, suffix)
     end
-    return string.format("黑名单捕获 · %d 条规则（系统快捷键默认放行给本地）", #rules)
+    return string.format("黑名单捕获 · %d 条规则%s（系统快捷键默认放行给本地）", #rules, suffix)
 end
 
 local function save_config()
@@ -194,6 +196,27 @@ moonlight.on("ui_action", function(ev)
         publish_state()
         moonlight.ui.notify("info", "已恢复默认配置")
     end
+end)
+
+moonlight.on("session_connecting", function(ev)
+    streaming = true
+    publish_state()
+    moonlight.log.info("session connecting: " .. tostring(ev.host) .. " / " .. tostring(ev.app))
+end)
+
+moonlight.on("session_disconnecting", function(ev)
+    streaming = false
+    publish_state()
+    moonlight.log.info("session disconnecting: " .. tostring(ev.app))
+end)
+
+moonlight.on("session_disconnected", function(ev)
+    streaming = false
+    publish_state()
+end)
+
+moonlight.on("app_changed", function(ev)
+    moonlight.log.info("app changed: " .. tostring(ev.app))
 end)
 
 -- Install the rule table at plugin startup. Even an empty allowlist is

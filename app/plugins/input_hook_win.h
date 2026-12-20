@@ -23,6 +23,7 @@
 // input_hook_win.cpp's first line).
 #include <QtGlobal>
 #include <QHash>
+#include <QSet>
 
 #ifdef Q_OS_WIN
 
@@ -58,6 +59,10 @@ private:
     InputHookWin& operator=(const InputHookWin&) = delete;
 
     void synthesizeKey(bool down, quint16 vk, quint16 scanCode, bool extended, bool repeat);
+    // SendInput-based local replay for buffered Win combos. Injected events
+    // carry a private dwExtraInfo tag so our own hook always passes them on.
+    void injectLocalWinChord(quint16 vk, quint16 scanCode, bool extended);
+    void injectLocalWinTap();
     void resetState();
 
     void* m_hook = nullptr;          // HHOOK
@@ -72,6 +77,17 @@ private:
     //   value true  -> synthesize a matching SDL key-up when released
     //   value false -> consume only ("consume" action)
     QHash<quint16, bool> m_swallowedKeys;
+
+    // Deferred Win handling (see needsDeferredWinHandling in shortcut_rule.h).
+    // Win down is held back until the next key decides whether the combo is
+    // local (replayed to the OS with SendInput) or remote (synthesized to SDL).
+    bool m_winPending = false;
+    quint16 m_pendingWinVk = 0;
+    quint16 m_pendingWinScan = 0;
+    bool m_pendingWinExtended = false;
+    bool m_pendingWinSentRemote = false;
+    bool m_pendingWinDecidedLocal = false;
+    QSet<quint16> m_pendingWinLocalKeys;
 
     std::function<void()> m_releaseModifiers;
 };

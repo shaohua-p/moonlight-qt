@@ -220,6 +220,48 @@ private slots:
         QVERIFY(shouldPassModifier(inactive, ModAlt));
     }
 
+    void deferredWinPolicy()
+    {
+        // A local Win rule under a default-remote allowlist creates both
+        // possible outcomes for the Win modifier -> must defer.
+        ShortcutRuleSet allowMixed;
+        allowMixed.active = true;
+        allowMixed.defaultAction = ShortcutAction::Remote;
+        allowMixed.rules.insert(shortcutKey(ModWin, 'G'), ShortcutAction::Local);
+        QVERIFY(needsDeferredWinHandling(allowMixed));
+
+        // A remote Win rule in a default-local blocklist must not leak a bare
+        // Win press to the OS (which would open the local Start menu).
+        ShortcutRuleSet blockMixed;
+        blockMixed.active = true;
+        blockMixed.defaultAction = ShortcutAction::Local;
+        blockMixed.rules.insert(shortcutKey(ModWin, 'R'), ShortcutAction::Remote);
+        QVERIFY(needsDeferredWinHandling(blockMixed));
+
+        // Pure remote Win handling: no local Win combos -> normal swallow path.
+        ShortcutRuleSet allowPure;
+        allowPure.active = true;
+        allowPure.defaultAction = ShortcutAction::Remote;
+        QVERIFY(!needsDeferredWinHandling(allowPure));
+
+        // Pure local Win handling: pass Win straight through.
+        ShortcutRuleSet blockPure;
+        blockPure.active = true;
+        blockPure.defaultAction = ShortcutAction::Local;
+        blockPure.rules.insert(shortcutKey(ModWin, 'E'), ShortcutAction::Local);
+        QVERIFY(!needsDeferredWinHandling(blockPure));
+
+        // A non-Win rule must not switch on Win deferral.
+        ShortcutRuleSet ctrlOnly;
+        ctrlOnly.active = true;
+        ctrlOnly.defaultAction = ShortcutAction::Local;
+        ctrlOnly.rules.insert(shortcutKey(ModCtrl, 'K'), ShortcutAction::Remote);
+        QVERIFY(!needsDeferredWinHandling(ctrlOnly));
+
+        ShortcutRuleSet inactive;
+        QVERIFY(!needsDeferredWinHandling(inactive));
+    }
+
     // ------------------------------------------------------------------
     // Lua sandbox, timeout and host bridge
     // ------------------------------------------------------------------
