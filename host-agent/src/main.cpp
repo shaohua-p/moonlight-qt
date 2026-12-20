@@ -1,6 +1,7 @@
 #include "agent_config.h"
 #include "agent_server.h"
 #include "certificate.h"
+#include "local_pipe_server.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -94,6 +95,16 @@ int main(int argc, char** argv)
     qInfo().noquote() << "Pairing token:" << config.token;
     qInfo().noquote() << "Certificate SHA-256:" << fingerprint;
     qInfo().noquote() << "Capabilities:" << AgentServer::capabilities().join(QStringLiteral(", "));
+
+    LocalPipeServer localPipe(config.token, &app);
+    QString pipeError;
+    if (localPipe.start(&pipeError)) {
+        qInfo().noquote() << "Local named pipe:" << localPipe.pipeName();
+    }
+    else {
+        qWarning().noquote() << "Local named pipe unavailable:" << pipeError;
+    }
+
     qInfo().noquote() << "Waiting for authenticated clients...";
 
     return app.exec();

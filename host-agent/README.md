@@ -44,6 +44,17 @@ Envelope: `{"v":1,"type":"...","id":"req-1","ts":<ms>,"payload":{...}}`
 Capabilities announced for now: `session.heartbeat`, `cursor.state`, `system.ping`.
 Messages are compact JSON separated by `\n`, max line length 64 KiB.
 
+### Local named pipe
+
+The same JSON-line protocol (including `auth.hello` token check, heartbeat,
+ping and `cursor.subscribe`/`cursor.state`) is also served on the Windows named
+pipe `\\.\pipe\MoonlightHostAgent-<USERNAME>` via `QLocalServer` with
+`UserAccessOption` (current user only). This gives same-machine clients a
+local-only control path without TLS. The agent prints the pipe name at startup
+and `LocalPipeServer: listening on named pipe ...`. Verified with
+`NamedPipeClientStream`: auth.ok, system.pong, cursor.subscribe.ack and a
+cursor.state frame with `visible:true / processName:WindowsTerminal.exe`.
+
 ## Build
 
 ```bat

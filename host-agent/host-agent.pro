@@ -12,12 +12,14 @@ SOURCES += \
     src/agent_config.cpp \
     src/certificate.cpp \
     src/cursor_monitor.cpp \
+    src/local_pipe_server.cpp \
     src/agent_server.cpp
 
 HEADERS += \
     src/agent_config.h \
     src/certificate.h \
     src/cursor_monitor.h \
+    src/local_pipe_server.h \
     src/agent_server.h
 
 win32 {
